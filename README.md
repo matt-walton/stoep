@@ -122,7 +122,7 @@ Open **Stoep** from the TV's app list, then type the helper's address (for examp
 - [Media3 ExoPlayer](https://github.com/androidx/media) (Apache 2.0) plays the streams.
 - The wordmark and website use [Outfit](https://github.com/Outfitio/Outfit-Fonts) (SIL Open Font License 1.1, `docs/fonts/OFL.txt`).
 - The halo mark (`art/`) is original to this project.
-- The sample camera photos on the website (`docs/img/`) are CC0: the front door, driveway and pool from [rawpixel](https://www.rawpixel.com/), and the back garden by dlprager from the [WordPress Photo Directory](https://wordpress.org/photos/photo/872667c44a/).
+- The sample camera photos on the website (`docs/img/`) are by [Josh Lemmon](https://unsplash.com/@wolfie_website) on Unsplash, used under the [Unsplash License](https://unsplash.com/license).
 
 ## Licence
 
