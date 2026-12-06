@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Docs: set up Stoep</title>
+  <meta name="description" content="How to set up Stoep: run the helper, sign in to Ring, install the Android TV app and pair it.">
+  <link rel="canonical" href="https://stoeptv.com/docs/">
+  <meta name="theme-color" content="#0F1B2D">
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="docs.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="nav wrap">
+    <a class="brand" href="../" aria-label="Stoep home">
+      <svg class="mark" viewBox="21 21 66 66" aria-hidden="true"><path d="M43.2 79.4A27 27 0 1 1 64.8 79.4" fill="none" stroke="#F5A623" stroke-width="11" stroke-linecap="round"/><circle cx="54" cy="54" r="7.5" fill="#FFE2A8"/></svg>
+      <span>stoep</span>
+    </a>
+    <nav aria-label="Main">
+      <a href="./" aria-current="page">Docs</a>
+      <a href="https://github.com/matt-walton/stoep">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="docs wrap">
+    <nav class="toc" aria-label="On this page">
+      <p class="toc-title">Setup</p>
+      <ol>
+        <li><a href="#requirements">Requirements</a></li>
+        <li><a href="#helper">Install the helper</a></li>
+        <li><a href="#signin">Sign in to Ring</a></li>
+        <li><a href="#tv">Install the TV app</a></li>
+        <li><a href="#pair">Pair the TV</a></li>
+      </ol>
+      <p class="toc-title">Reference</p>
+      <ol>
+        <li><a href="#configuration">Configuration</a></li>
+        <li><a href="#cameras">Live tiles and battery cameras</a></li>
+        <li><a href="#updating">Updating</a></li>
+        <li><a href="#troubleshooting">Troubleshooting</a></li>
+        <li><a href="#security">Security and privacy</a></li>
+        <li><a href="#uninstall">Uninstall</a></li>
+      </ol>
+    </nav>
+
+    <main id="main" class="doc">
+      <h1>Set up Stoep</h1>
+      <p class="intro">Stoep has two parts: a <strong>helper</strong> that runs on a computer at home and talks to Ring, and the <strong>TV app</strong>, which talks only to the helper over your local network.</p>
+
+      <pre class="diagram" aria-label="Ring cloud connects to the helper, the helper connects to the TV app over home Wi-Fi"><code>Ring cloud  ⇄  helper (computer at home)  ⇄  Stoep TV app
+          unofficial API          home network, HTTP + key</code></pre>
+
+      <section id="requirements">
+        <h2>Requirements</h2>
+        <ul>
+          <li><strong>Helper:</strong> a computer that stays on (macOS, Linux or a NAS) with <a href="https://nodejs.org/">Node.js 20</a> or later and <a href="https://ffmpeg.org/">ffmpeg</a>, or Docker.</li>
+          <li><strong>TV:</strong> Android TV or Google TV, Android 8.0 (API 26) or later, with developer options and network debugging turned on.</li>
+          <li><strong>To build the app:</strong> JDK 17, the Android SDK with platform 34, and <code>adb</code>.</li>
+          <li>A Ring account. The TV and the helper must be on the same network.</li>
+        </ul>
+        <div class="note">
+          <p>Ring has no public API for personal apps. Stoep uses the unofficial API through <a href="https://github.com/dgreif/ring">ring-client-api</a>, as Homebridge and Home Assistant do. It may be against Ring's terms of service and can stop working when Ring changes its servers. Live view doesn't work with Ring's end-to-end encryption turned on.</p>
+        </div>
+      </section>
+
+      <section id="helper">
+        <h2>1. Install the helper</h2>
+        <pre><code>git clone https://github.com/matt-walton/stoep.git
+cd stoep/helper
+npm install --ignore-scripts</code></pre>
+        <p>Start it after you've signed in (next step), and keep it running:</p>
+        <pre><code>npm start</code></pre>
+        <p>It listens on port 8787. Check it from another device with <code>http://&lt;helper-ip&gt;:8787/health</code>, which answers <code>Stoep helper is running.</code> On macOS, allow incoming connections for <code>node</code> if the firewall asks.</p>
+
+        <h3>With Docker</h3>
+        <pre><code>cd stoep/helper
+docker compose up -d --build
+docker compose run --rm stoep node signin.js
+docker compose run --rm stoep node pair.js</code></pre>
+        <p>Data is kept in <code>helper/data</code>, mounted at <code>/data</code>. Inside Docker, <code>pair.js</code> prints the container's address: give the TV the host computer's address instead.</p>
+      </section>
+
+      <section id="signin">
+        <h2>2. Sign in to Ring</h2>
+        <pre><code>npm run signin</code></pre>
+        <p>Type your Ring email, password (hidden as you type) and the two-step code in the terminal. The password is sent only to Ring and is never stored or logged. The helper keeps Ring's refresh token in <code>helper/data/token.json</code>, readable only by your user, and saves each new token when Ring rotates it (about every hour).</p>
+        <p>The sign-in shows up in the Ring app as <strong>Stoep</strong> under Control Center → Authorized Client Devices. If the helper is already running, it picks up the new sign-in by itself and logs each camera with its power source:</p>
+        <pre><code>Signed in to Ring. 4 camera(s) found.
+  Front Door: plugged in (battery 100%)
+  Driveway: on battery (64%)</code></pre>
+      </section>
+
+      <section id="tv">
+        <h2>3. Install the TV app</h2>
+        <p>There's no Play Store listing, so build the app and sideload it:</p>
+        <pre><code>cd stoep/tv
+./gradlew assembleRelease</code></pre>
+        <p>On the TV, open Settings → System → About and select <em>Android TV OS build</em> seven times to turn on developer options, then turn on network debugging (on some TVs, USB debugging) in Settings → System → Developer options. Then:</p>
+        <pre><code>adb connect &lt;tv-ip&gt;:5555
+adb install -r app/build/outputs/apk/release/app-release.apk</code></pre>
+        <p>Accept the debugging prompt on the TV the first time. Stoep appears in the TV's app list.</p>
+      </section>
+
+      <section id="pair">
+        <h2>4. Pair the TV</h2>
+        <pre><code>cd stoep/helper
+npm run pair</code></pre>
+        <pre><code>Pairing code: 1234 5678   (valid 10 minutes, one use)
+Helper address for the TV: 192.168.1.20:8787</code></pre>
+        <p>Open Stoep on the TV and type the address and the code. The TV gets its own key and the helper stores only a hash of it. To move to a helper at a new address, choose <strong>Pair again</strong> in the app; the TV keeps its old key until the new pairing works.</p>
+      </section>
+
+      <section id="configuration">
+        <h2>Configuration</h2>
+        <p>The helper reads environment variables:</p>
+        <div class="table">
+          <table>
+            <thead><tr><th scope="col">Variable</th><th scope="col">Default</th><th scope="col">Effect</th></tr></thead>
+            <tbody>
+              <tr><td><code>STOEP_PORT</code></td><td><code>8787</code></td><td>Port the helper listens on</td></tr>
+              <tr><td><code>STOEP_DATA_DIR</code></td><td><code>helper/data</code></td><td>Where the token and paired TVs are kept</td></tr>
+              <tr><td><code>STOEP_FFMPEG</code></td><td><code>ffmpeg</code></td><td>Path to ffmpeg</td></tr>
+              <tr><td><code>STOEP_VIDEO</code></td><td><code>x264</code></td><td><code>x264</code> re-encodes the full-screen stream so it starts fast and plays steadily; <code>copy</code> passes Ring's H.264 through with less CPU</td></tr>
+              <tr><td><code>STOEP_MAX_LIVE</code></td><td><code>4</code></td><td>Live streams at once</td></tr>
+              <tr><td><code>STOEP_DEBUG</code></td><td>unset</td><td><code>1</code> logs ring-client-api's debug output</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Example: <code>STOEP_PORT=9000 STOEP_MAX_LIVE=2 npm start</code>. With Docker, set them under <code>environment:</code> in <code>docker-compose.yml</code>.</p>
+      </section>
+
+      <section id="cameras">
+        <h2>Live tiles and battery cameras</h2>
+        <ul>
+          <li><strong>Wired and plugged-in cameras</strong> stream live in their tiles, as a 640×360 stream without sound. Full screen uses a separate full-quality stream.</li>
+          <li>A battery camera counts as plugged in when Ring reports it charging or set to wired power. The helper re-reads this every minute and the TV every 5 minutes.</li>
+          <li><strong>Battery cameras</strong> show a snapshot, refreshed at most every 10 minutes, with its age. Streaming would keep them awake and drain the battery. They can't take a snapshot while recording.</li>
+          <li>A live stream stops 30 seconds after the TV stops watching it. While the grid is open, every plugged-in camera streams through Ring's servers, which Ring may count as live views.</li>
+          <li>Live view doesn't appear to need a Ring Protect plan. Recordings and motion snapshots do, and Stoep doesn't show those.</li>
+        </ul>
+      </section>
+
+      <section id="updating">
+        <h2>Updating</h2>
+        <pre><code>cd stoep
+git pull
+cd helper &amp;&amp; npm install --ignore-scripts   # then restart the helper
+cd ../tv &amp;&amp; ./gradlew assembleRelease
+adb install -r app/build/outputs/apk/release/app-release.apk</code></pre>
+        <p>If Ring changes something and the helper stops working, a newer <code>ring-client-api</code> usually fixes it: raise its version in <code>helper/package.json</code>, run <code>npm install --ignore-scripts</code> and restart.</p>
+      </section>
+
+      <section id="troubleshooting">
+        <h2>Troubleshooting</h2>
+        <dl>
+          <dt>The TV says it can't reach the helper</dt>
+          <dd>Open <code>http://&lt;helper-ip&gt;:8787/health</code> from a phone on the same Wi-Fi. If it doesn't load, check the helper is running, the address and port are right, and the computer's firewall allows incoming connections. Guest networks often block devices from seeing each other.</dd>
+          <dt>"Not signed in yet" in the helper's log</dt>
+          <dd>Run <code>npm run signin</code>.</dd>
+          <dt>"Could not reach Ring with the saved sign-in"</dt>
+          <dd>The token was removed in Ring's Control Center or expired. Run <code>npm run signin</code> again; the running helper reconnects on its own.</dd>
+          <dt>The pairing code is refused</dt>
+          <dd>Codes last 10 minutes and work once. Run <code>npm run pair</code> for a new one.</dd>
+          <dt>A camera shows a snapshot instead of live video</dt>
+          <dd>It's on battery, or Ring hasn't reported it as charging yet. Give it up to 5 minutes after plugging it in. If more than <code>STOEP_MAX_LIVE</code> cameras are plugged in, the rest show snapshots.</dd>
+          <dt>Live view fails for every camera</dt>
+          <dd>Check that ffmpeg is installed (<code>ffmpeg -version</code>) and that end-to-end encryption is off in the Ring app. Run the helper with <code>STOEP_DEBUG=1</code> for details.</dd>
+        </dl>
+      </section>
+
+      <section id="security">
+        <h2>Security and privacy</h2>
+        <ul>
+          <li>Traffic goes only between the TV, the helper and Ring. There are no accounts, analytics or trackers, and this website loads no third-party scripts or fonts.</li>
+          <li>The helper speaks plain HTTP on your network, and every request needs a paired key. Don't forward its port to the internet.</li>
+          <li>The helper's logs mask email addresses and anything that looks like a token.</li>
+          <li><code>helper/data</code> holds the Ring token and the hashes of paired keys. Keep it private and out of backups you share.</li>
+        </ul>
+      </section>
+
+      <section id="uninstall">
+        <h2>Uninstall</h2>
+        <ul>
+          <li><strong>TV:</strong> <code>adb uninstall com.stoep.tv</code>, or Settings → Apps → Stoep → Uninstall.</li>
+          <li><strong>Unpair every TV:</strong> stop the helper and delete <code>helper/data/devices.json</code>.</li>
+          <li><strong>Helper:</strong> stop it, delete <code>helper/data</code>, then remove Stoep from Control Center → Authorized Client Devices in the Ring app.</li>
+        </ul>
+      </section>
+
+      <p class="edit"><a href="https://github.com/matt-walton/stoep/edit/main/docs/docs/index.html">Edit this page on GitHub</a></p>
+    </main>
+  </div>
+
+  <footer class="footer wrap">
+    <p>Stoep is free and open source under the <a href="https://github.com/matt-walton/stoep/blob/main/LICENSE">MIT licence</a>.</p>
+    <p class="fine">Not affiliated with, endorsed by or sponsored by Ring or Amazon. Ring is a trademark of Amazon.com, Inc. or its affiliates.</p>
+  </footer>
+</body>
+</html>
