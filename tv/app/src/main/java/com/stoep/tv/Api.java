@@ -78,10 +78,12 @@ final class Api {
     static final class Response {
         final int status;
         final byte[] body;
+        final int snapshotAge;
 
-        Response(int status, byte[] body) {
+        Response(int status, byte[] body, int snapshotAge) {
             this.status = status;
             this.body = body;
+            this.snapshotAge = snapshotAge;
         }
 
         String text() {
@@ -92,7 +94,8 @@ final class Api {
     Response get(String path) throws IOException {
         HttpURLConnection c = open(base() + path, true);
         int status = c.getResponseCode();
-        return new Response(status, read(c));
+        int age = c.getHeaderFieldInt("X-Snapshot-Age", 0);
+        return new Response(status, read(c), age);
     }
 
     private HttpURLConnection open(String url, boolean auth) throws IOException {

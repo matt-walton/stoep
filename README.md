@@ -17,7 +17,7 @@ Ring has no public API for personal apps. Stoep uses the same reverse-engineered
 
 - Using it **may be against Ring's terms of service**.
 - It **can break without warning** whenever Ring changes its servers. If that happens, update `ring-client-api` in `helper/package.json`, then run `npm install` and restart the helper.
-- Live view does not appear to need a Ring Protect plan. Recordings and motion snapshots do. Battery cameras can't take a snapshot while they're recording, so their tiles refresh only every few minutes to spare the battery.
+- Live view does not appear to need a Ring Protect plan. Recordings and motion snapshots do. Battery cameras can't take a snapshot while they're recording, so the helper takes a new snapshot of a battery camera at most every 10 minutes (to spare the battery), and a tile can show "waiting for a snapshot" right after a live view. Each tile shows how old its snapshot is. Live view (OK) is always live.
 - If you've turned on Ring's **end-to-end encryption**, live view from third-party tools such as this one probably won't work.
 
 ## The helper

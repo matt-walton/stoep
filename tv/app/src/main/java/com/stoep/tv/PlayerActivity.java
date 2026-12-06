@@ -28,6 +28,8 @@ public class PlayerActivity extends Activity {
     private ExoPlayer player;
     private SurfaceView surface;
     private TextView state;
+    private LinearLayout overlay;
+    private final Runnable hideOverlay = () -> overlay.animate().alpha(0f).setDuration(600).start();
     private String id;
 
     @Override
@@ -41,19 +43,14 @@ public class PlayerActivity extends Activity {
         surface = new SurfaceView(this);
         root.addView(surface, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
 
-        LinearLayout overlay = new LinearLayout(this);
+        overlay = new LinearLayout(this);
         overlay.setOrientation(LinearLayout.VERTICAL);
-        overlay.setBackgroundResource(R.drawable.label_scrim);
-        overlay.setRotation(180); // scrim darkest at the top
+        overlay.setBackgroundResource(R.drawable.top_scrim);
         int p = Ui.dp(this, 32);
-        LinearLayout inner = new LinearLayout(this);
-        inner.setOrientation(LinearLayout.VERTICAL);
-        inner.setRotation(180);
-        inner.setPadding(p, Ui.dp(this, 24), p, Ui.dp(this, 40));
-        inner.addView(Ui.text(this, name, 26, R.color.chalk));
+        overlay.setPadding(p, Ui.dp(this, 24), p, Ui.dp(this, 48));
+        overlay.addView(Ui.text(this, name, 26, R.color.chalk));
         state = Ui.text(this, "Connecting to the camera…", 16, R.color.amber);
-        inner.addView(state);
-        overlay.addView(inner);
+        overlay.addView(state);
         root.addView(overlay, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
         setContentView(root);
     }
@@ -84,12 +81,20 @@ public class PlayerActivity extends Activity {
         player.addListener(new Player.Listener() {
             @Override
             public void onPlaybackStateChanged(int s) {
-                if (s == Player.STATE_READY) state.setText("Live");
-                else if (s == Player.STATE_BUFFERING) state.setText("Connecting to the camera…");
+                if (s == Player.STATE_READY) {
+                    state.setText("Live");
+                    main.postDelayed(hideOverlay, 4000);
+                } else if (s == Player.STATE_BUFFERING) {
+                    main.removeCallbacks(hideOverlay);
+                    overlay.animate().alpha(1f).setDuration(200).start();
+                    state.setText("Connecting to the camera…");
+                }
             }
 
             @Override
             public void onPlayerError(PlaybackException e) {
+                main.removeCallbacks(hideOverlay);
+                overlay.setAlpha(1f);
                 state.setText("Lost the stream. Reconnecting…");
                 main.postDelayed(PlayerActivity.this::restart, 3000);
             }

@@ -43,9 +43,11 @@ public class MainActivity extends Activity {
         String id, name;
         boolean battery;
         int refreshMs;
+        int widthPx;
         ImageView image;
         TextView label, age;
         long lastShot;
+        long takenAt;
         boolean loading;
         Bitmap bitmap;
     }
@@ -80,8 +82,9 @@ public class MainActivity extends Activity {
         scroll.setClipToPadding(false);
         scroll.setPadding(0, Ui.dp(this, 16), 0, Ui.dp(this, 16));
         grid = new GridLayout(this);
+        grid.setUseDefaultMargins(false);
         grid.setClipChildren(false);
-        scroll.addView(grid);
+        scroll.addView(grid, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL));
         root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         setContentView(root);
 
@@ -132,8 +135,16 @@ public class MainActivity extends Activity {
         grid.setColumnCount(cols);
         int screenW = getResources().getDisplayMetrics().widthPixels - Ui.dp(this, 80);
         int gap = Ui.dp(this, 16);
+        int rows = Math.max(1, (n + cols - 1) / cols);
+        int availH = getResources().getDisplayMetrics().heightPixels - Ui.dp(this, 150);
         int w = n <= 1 ? Ui.dp(this, 720) : (screenW - gap * (cols - 1)) / cols - gap;
         int h = w * 9 / 16;
+        // Keep up to two rows on screen at once; more rows scroll.
+        int maxH = availH / Math.min(rows, 2) - gap;
+        if (h > maxH) {
+            h = maxH;
+            w = h * 16 / 9;
+        }
         for (int i = 0; i < n; i++) {
             JSONObject c = cams.optJSONObject(i);
             Tile t = new Tile();
@@ -141,6 +152,7 @@ public class MainActivity extends Activity {
             t.name = c.optString("name");
             t.battery = c.optBoolean("battery");
             t.refreshMs = Math.max(5, c.optInt("refreshSeconds", 10)) * 1000;
+            t.widthPx = w;
             grid.addView(tileView(t, c.optBoolean("offline")), tileParams(w, h, gap));
             tiles.add(t);
         }
@@ -156,7 +168,10 @@ public class MainActivity extends Activity {
         f.setFocusable(true);
         f.setClipToOutline(true);
         t.image = new ImageView(this);
-        t.image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        // Until the first snapshot arrives: the halo, small and centred.
+        t.image.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        int ip = Ui.dp(this, 48);
+        t.image.setPadding(ip, ip / 2, ip, ip);
         t.image.setImageResource(R.drawable.ic_mark);
         f.addView(t.image, new FrameLayout.LayoutParams(-1, -1));
 
@@ -166,7 +181,7 @@ public class MainActivity extends Activity {
         int bp = Ui.dp(this, 14);
         bar.setPadding(bp, Ui.dp(this, 28), bp, Ui.dp(this, 10));
         t.label = Ui.text(this, t.name, 20, R.color.chalk);
-        t.age = Ui.text(this, offline ? "Offline" : (t.battery ? "Battery camera · snapshot" : "Snapshot"), 14, R.color.muted);
+        t.age = Ui.text(this, offline ? "Offline" : (t.battery ? "Battery camera · waiting for a snapshot" : "Waiting for a snapshot"), 14, R.color.muted);
         bar.addView(t.label);
         bar.addView(t.age);
         f.addView(bar, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
@@ -196,9 +211,10 @@ public class MainActivity extends Activity {
         long now = SystemClock.elapsedRealtime();
         for (Tile t : tiles) {
             if (!t.loading && now - t.lastShot >= t.refreshMs) fetch(t);
-            if (t.lastShot > 0 && t.bitmap != null) {
-                long s = (now - t.lastShot) / 1000;
-                t.age.setText((t.battery ? "Battery camera · " : "") + (s < 5 ? "just now" : s + "s ago"));
+            if (t.takenAt > 0 && t.bitmap != null) {
+                long s = (now - t.takenAt) / 1000;
+                String age = s < 5 ? "just now" : s < 120 ? s + "s ago" : (s / 60) + " min ago";
+                t.age.setText((t.battery ? "Battery camera · " : "") + age);
             }
         }
         main.postDelayed(ticker, 1000);
@@ -206,19 +222,28 @@ public class MainActivity extends Activity {
 
     private void fetch(Tile t) {
         t.loading = true;
-        int targetW = Math.max(1, t.image.getWidth());
+        // Before the first layout the view has no width yet: use the tile's planned width.
+        int targetW = t.image.getWidth() > 0 ? t.image.getWidth() : t.widthPx;
         io.execute(() -> {
             Bitmap bmp = null;
+            long taken = 0;
             try {
                 Api.Response r = api.get("/api/cameras/" + t.id + "/snapshot");
-                if (r.status == 200 && r.body.length > 0) bmp = decode(r.body, targetW);
+                if (r.status == 200 && r.body.length > 0) {
+                    bmp = decode(r.body, targetW);
+                    taken = SystemClock.elapsedRealtime() - r.snapshotAge * 1000L;
+                }
             } catch (Exception ignored) {
             }
             Bitmap fBmp = bmp;
+            long fTaken = taken;
             main.post(() -> {
                 t.loading = false;
                 t.lastShot = SystemClock.elapsedRealtime();
                 if (fBmp != null) {
+                    t.takenAt = fTaken;
+                    t.image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                    t.image.setPadding(0, 0, 0, 0);
                     t.image.setImageBitmap(fBmp);
                     if (t.bitmap != null) t.bitmap.recycle();
                     t.bitmap = fBmp;

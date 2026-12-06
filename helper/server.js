@@ -253,7 +253,10 @@ const server = http.createServer(async (req, res) => {
 
     if (m[2] === 'snapshot') {
       const buf = await snapshot(cam)
-      return buf ? send(res, 200, buf, 'image/jpeg') : send(res, 204, '', 'text/plain')
+      if (!buf) return send(res, 204, '', 'text/plain')
+      const age = Math.max(0, Math.round((Date.now() - (snaps.get(String(cam.id))?.at || Date.now())) / 1000))
+      res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store', 'X-Snapshot-Age': String(age) })
+      return res.end(buf)
     }
 
     const name = m[3]
