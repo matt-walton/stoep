@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy policy: Stoep</title>
+  <meta name="description" content="Stoep collects no personal data. What the app and helper store, and where.">
+  <link rel="canonical" href="https://stoeptv.com/privacy/">
+  <meta name="theme-color" content="#0F1B2D">
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="../docs/docs.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="nav wrap">
+    <a class="brand" href="../" aria-label="Stoep home">
+      <svg class="mark" viewBox="21 21 66 66" aria-hidden="true"><path d="M43.2 79.4A27 27 0 1 1 64.8 79.4" fill="none" stroke="#F5A623" stroke-width="11" stroke-linecap="round"/><circle cx="54" cy="54" r="7.5" fill="#FFE2A8"/></svg>
+      <span>stoep</span>
+    </a>
+    <nav aria-label="Main">
+      <a href="../docs/">Docs</a>
+      <a href="https://github.com/matt-walton/stoep">GitHub</a>
+    </nav>
+  </header>
+
+  <main id="main" class="doc wrap privacy">
+    <h1>Privacy policy</h1>
+    <p class="intro">Effective 6 December 2026. This policy covers the Stoep Android TV app, the Stoep helper and this website, made by Matt Walton.</p>
+
+    <section>
+      <h2>The short version</h2>
+      <p>Stoep collects no personal data. Nothing is sent to the developer or to any third party except Ring, and only by the helper you run yourself. There are no accounts, analytics, advertising or trackers.</p>
+    </section>
+
+    <section>
+      <h2>The TV app</h2>
+      <ul>
+        <li>The app talks only to the Stoep helper whose address you type in, over your local network. It doesn't contact the developer, Ring or anyone else.</li>
+        <li>It stores the helper's address and the key it got when you paired it, in the app's private storage on the TV. Uninstalling the app deletes them.</li>
+        <li>Camera snapshots and video are shown as they arrive and are not saved on the TV.</li>
+        <li>The sample cameras use photos built into the app and make no network connections.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>The helper</h2>
+      <ul>
+        <li>The helper runs on a computer you control. It connects to Ring with your account to read your cameras, snapshots and live video, and serves them to TVs you've paired.</li>
+        <li>Your Ring password is used once, to sign in, and is never stored. The helper keeps Ring's refresh token, the hashes of paired TVs' keys and of a short-lived pairing code, on that computer only.</li>
+        <li>Recent snapshots are kept in memory, and live video is written to a temporary folder that is deleted when the stream stops.</li>
+        <li>Your use of Ring is covered by Ring's own terms and privacy notice.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>This website</h2>
+      <p>The website sets no cookies and loads no third-party scripts or fonts. It is hosted on GitHub Pages, which may log visitors' IP addresses to run and secure the service; see GitHub's privacy statement.</p>
+    </section>
+
+    <section>
+      <h2>Children</h2>
+      <p>Stoep isn't directed at children.</p>
+    </section>
+
+    <section>
+      <h2>Changes and contact</h2>
+      <p>Changes to this policy are published on this page, and its history is on <a href="https://github.com/matt-walton/stoep/commits/main/docs/privacy/index.html">GitHub</a>. Questions: <a href="https://github.com/matt-walton/stoep/issues">open an issue on GitHub</a>.</p>
+    </section>
+  </main>
+
+  <footer class="footer wrap">
+    <p>Stoep is free and open source under the <a href="https://github.com/matt-walton/stoep/blob/main/LICENSE">MIT licence</a>.</p>
+    <p class="fine">Not affiliated with, endorsed by or sponsored by Ring or Amazon. Ring is a trademark of Amazon.com, Inc. or its affiliates.</p>
+  </footer>
+</body>
+</html>

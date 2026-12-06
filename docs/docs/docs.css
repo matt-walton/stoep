@@ -44,3 +44,4 @@
   .toc ol:first-of-type { margin-bottom: 16px; }
   .doc p code, .doc li code, .doc dd code, .doc td code { white-space: normal; overflow-wrap: anywhere; }
 }
+.privacy { padding-top: 32px; }
