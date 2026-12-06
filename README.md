@@ -9,7 +9,7 @@ Stoep is a personal, unofficial project for Ring cameras. Ring and Amazon have n
 ```
 
 - **`helper/`** is a small Node server built on the community library [`ring-client-api`](https://github.com/dgreif/ring). It keeps your Ring sign-in, fetches snapshots, and turns a camera's live stream into HLS with ffmpeg.
-- **`tv/`** is the Android TV app (Java, minSdk 26, targetSdk 34, about 0.5 MB). It shows a grid of cameras with refreshing snapshots. OK opens live view full screen and Back returns to the grid. Its only library is Media3 ExoPlayer, and it has no analytics or trackers.
+- **`tv/`** is the Android TV app (Java, minSdk 26, targetSdk 34, about 0.5 MB). It shows a grid of cameras: plugged-in and wired cameras play live (small, silent) in their tiles; cameras on battery show refreshing snapshots. OK opens live view full screen and Back returns to the grid. Its only library is Media3 ExoPlayer, and it has no analytics or trackers.
 
 ## Read this first: the unofficial API
 
@@ -18,6 +18,7 @@ Ring has no public API for personal apps. Stoep uses the same reverse-engineered
 - Using it **may be against Ring's terms of service**.
 - It **can break without warning** whenever Ring changes its servers. If that happens, update `ring-client-api` in `helper/package.json`, then run `npm install` and restart the helper.
 - Live view does not appear to need a Ring Protect plan. Recordings and motion snapshots do. Battery cameras can't take a snapshot while they're recording, so the helper takes a new snapshot of a battery camera at most every 10 minutes (to spare the battery), and a tile can show "waiting for a snapshot" right after a live view. Each tile shows how old its snapshot is. Live view (OK) is always live.
+- **Live tiles and power.** A battery camera counts as plugged in when Ring reports it charging or set to wired power (`external_connection` / `power_mode: wired`); the helper re-reads this every minute and the TV every 5 minutes. Only those cameras stream in the grid, because a live stream keeps a camera awake and would drain a battery. While Stoep is open on the grid, each plugged-in camera streams continuously through Ring's servers, which Ring may count as live views. The helper encodes two versions of each stream (full screen and a 640×360 tile), so it uses more CPU while tiles are playing.
 - If you've turned on Ring's **end-to-end encryption**, live view from third-party tools such as this one probably won't work.
 
 ## The helper
@@ -34,7 +35,7 @@ npm run pair       # whenever you pair a TV: prints the address and an 8-digit c
 
 - **Sign-in happens in the helper's terminal only.** The password is never stored or logged. Only Ring's refresh token is kept, in `helper/data/token.json`, which only the owner can read. Ring rotates that token about every hour and the helper saves each new one. In the Ring app, the sign-in appears as **"Stoep"** under *Control Center → Authorized Client Devices*, where you can remove it.
 - Every request from the TV carries a random key created at pairing; the helper keeps only its hash, in `data/devices.json`. To unpair every TV, delete that file.
-- Settings, as environment variables: `STOEP_PORT` (default 8787), `STOEP_DATA_DIR`, `STOEP_FFMPEG`, `STOEP_VIDEO=x264|copy` (`copy` passes Ring's H.264 through and uses less CPU; the default `x264` re-encodes for a quicker, steadier start), `STOEP_MAX_LIVE` (default 2), `STOEP_DEBUG=1`.
+- Settings, as environment variables: `STOEP_PORT` (default 8787), `STOEP_DATA_DIR`, `STOEP_FFMPEG`, `STOEP_VIDEO=x264|copy` (`copy` passes Ring's H.264 through and uses less CPU; the default `x264` re-encodes for a quicker, steadier start), `STOEP_MAX_LIVE` (default 4, live streams at once), `STOEP_DEBUG=1`.
 - The connection between the TV and the helper is plain HTTP on your home network, so keep the helper off the internet. Don't forward its port.
 
 ### On a home server (Docker)

@@ -8,7 +8,9 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.net.Uri;
 import android.view.Gravity;
+import android.view.TextureView;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
@@ -19,10 +21,19 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.Player;
+import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.exoplayer.DefaultLoadControl;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.hls.HlsMediaSource;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -50,7 +61,15 @@ public class MainActivity extends Activity {
         long takenAt;
         boolean loading;
         Bitmap bitmap;
+        // Live tile (plugged-in cameras only)
+        boolean powered, liveTile, liveShowing;
+        int batteryLevel = -1;
+        int failures;
+        TextureView video;
+        ExoPlayer player;
     }
+
+    private static final int MAX_TILE_FAILURES = 3;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -126,7 +145,27 @@ public class MainActivity extends Activity {
         });
     }
 
+    /** What decides the grid's shape: rebuild only when this changes (a camera plugged in, added, removed). */
+    private static String signature(JSONArray cams) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < cams.length(); i++) {
+            JSONObject c = cams.optJSONObject(i);
+            b.append(c.optString("id")).append(c.optBoolean("liveTile")).append(c.optBoolean("powered"))
+                    .append(c.optBoolean("offline")).append(';');
+        }
+        return b.toString();
+    }
+
+    private String builtSignature = "";
+    private final Runnable recheck = this::loadCameras;
+
     private void build(JSONArray cams) {
+        main.removeCallbacks(recheck);
+        main.postDelayed(recheck, 5 * 60 * 1000); // notice a camera being plugged in or unplugged
+        String sig = signature(cams);
+        if (sig.equals(builtSignature) && !tiles.isEmpty()) return;
+        builtSignature = sig;
+        stopTilePlayers();
         grid.removeAllViews();
         tiles.clear();
         int n = cams.length();
@@ -151,6 +190,9 @@ public class MainActivity extends Activity {
             t.id = c.optString("id");
             t.name = c.optString("name");
             t.battery = c.optBoolean("battery");
+            t.powered = c.optBoolean("powered", !t.battery);
+            t.liveTile = c.optBoolean("liveTile", false);
+            t.batteryLevel = c.isNull("batteryLevel") ? -1 : c.optInt("batteryLevel", -1);
             t.refreshMs = Math.max(5, c.optInt("refreshSeconds", 10)) * 1000;
             t.widthPx = w;
             grid.addView(tileView(t, c.optBoolean("offline")), tileParams(w, h, gap));
@@ -158,6 +200,7 @@ public class MainActivity extends Activity {
         }
         if (!tiles.isEmpty()) ((View) tiles.get(0).image.getParent()).requestFocus();
         tick();
+        startTilePlayers();
     }
 
     private View tileView(Tile t, boolean offline) {
@@ -174,6 +217,12 @@ public class MainActivity extends Activity {
         t.image.setPadding(ip, ip / 2, ip, ip);
         t.image.setImageResource(R.drawable.ic_mark);
         f.addView(t.image, new FrameLayout.LayoutParams(-1, -1));
+        if (t.liveTile) {
+            // Live video sits over the snapshot and only shows once its first frame is drawn.
+            t.video = new TextureView(this);
+            t.video.setAlpha(0f);
+            f.addView(t.video, new FrameLayout.LayoutParams(-1, -1));
+        }
 
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.VERTICAL);
@@ -181,7 +230,7 @@ public class MainActivity extends Activity {
         int bp = Ui.dp(this, 14);
         bar.setPadding(bp, Ui.dp(this, 28), bp, Ui.dp(this, 10));
         t.label = Ui.text(this, t.name, 20, R.color.chalk);
-        t.age = Ui.text(this, offline ? "Offline" : (t.battery ? "Battery camera · waiting for a snapshot" : "Waiting for a snapshot"), 14, R.color.muted);
+        t.age = Ui.text(this, offline ? "Offline" : powerText(t) + " · " + (t.liveTile ? "starting live view" : "waiting for a snapshot"), 14, R.color.muted);
         bar.addView(t.label);
         bar.addView(t.age);
         f.addView(bar, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
@@ -210,11 +259,12 @@ public class MainActivity extends Activity {
         if (!resumed) return;
         long now = SystemClock.elapsedRealtime();
         for (Tile t : tiles) {
+            if (t.liveShowing) continue;
             if (!t.loading && now - t.lastShot >= t.refreshMs) fetch(t);
             if (t.takenAt > 0 && t.bitmap != null) {
                 long s = (now - t.takenAt) / 1000;
                 String age = s < 5 ? "just now" : s < 120 ? s + "s ago" : (s / 60) + " min ago";
-                t.age.setText((t.battery ? "Battery camera · " : "") + age);
+                t.age.setText(powerText(t) + " · " + age);
             }
         }
         main.postDelayed(ticker, 1000);
@@ -264,17 +314,89 @@ public class MainActivity extends Activity {
         return BitmapFactory.decodeByteArray(data, 0, data.length, d);
     }
 
+    private static String powerText(Tile t) {
+        if (!t.battery) return "Wired";
+        if (t.powered) return "Plugged in";
+        return t.batteryLevel >= 0 ? "On battery · " + t.batteryLevel + "%" : "On battery";
+    }
+
+    // ---- live tiles ----
+    private void startTilePlayers() {
+        if (!resumed) return;
+        for (Tile t : tiles) if (t.liveTile && t.player == null && t.failures < MAX_TILE_FAILURES) startTilePlayer(t);
+    }
+
+    private void startTilePlayer(Tile t) {
+        DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
+                .setConnectTimeoutMs(10000)
+                .setReadTimeoutMs(30000)
+                .setDefaultRequestProperties(Collections.singletonMap("Authorization", "Bearer " + api.key()));
+        DefaultLoadControl load = new DefaultLoadControl.Builder().setBufferDurationsMs(1500, 6000, 1000, 1000).build();
+        ExoPlayer p = new ExoPlayer.Builder(this).setLoadControl(load).build();
+        t.player = p;
+        p.setVolume(0f);
+        p.setVideoTextureView(t.video);
+        MediaItem item = new MediaItem.Builder()
+                .setUri(Uri.parse(api.base() + "/api/cameras/" + Uri.encode(t.id) + "/live/tile.m3u8"))
+                .setLiveConfiguration(new MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(3000).build())
+                .build();
+        p.setMediaSource(new HlsMediaSource.Factory(http).createMediaSource(item));
+        p.addListener(new Player.Listener() {
+            @Override
+            public void onRenderedFirstFrame() {
+                t.failures = 0;
+                t.liveShowing = true;
+                t.video.animate().alpha(1f).setDuration(400).start();
+                t.age.setText(powerText(t) + " · Live");
+                t.age.setTextColor(getColor(R.color.amber));
+            }
+
+            @Override
+            public void onPlayerError(PlaybackException e) {
+                stopTilePlayer(t);
+                t.failures++;
+                // Back to snapshots; try live again in a few seconds (or give up after a few failures).
+                if (t.failures < MAX_TILE_FAILURES) main.postDelayed(() -> {
+                    if (resumed && t.player == null) startTilePlayer(t);
+                }, 5000);
+            }
+        });
+        p.setPlayWhenReady(true);
+        p.prepare();
+    }
+
+    private void stopTilePlayer(Tile t) {
+        if (t.player != null) {
+            t.player.release();
+            t.player = null;
+        }
+        if (t.liveShowing) {
+            t.liveShowing = false;
+            t.video.setAlpha(0f);
+            t.age.setTextColor(getColor(R.color.muted));
+            t.lastShot = 0; // fetch a fresh snapshot now
+        }
+    }
+
+    private void stopTilePlayers() {
+        for (Tile t : tiles) stopTilePlayer(t);
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
         resumed = true;
+        for (Tile t : tiles) t.failures = 0;
         tick();
+        startTilePlayers();
     }
 
     @Override
     protected void onPause() {
         resumed = false;
         main.removeCallbacks(ticker);
+        // Free the decoders before full screen (or another app) needs them.
+        stopTilePlayers();
         super.onPause();
     }
 

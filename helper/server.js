@@ -20,7 +20,7 @@ const PORT = Number(process.env.STOEP_PORT || 8787)
 const FFMPEG = process.env.STOEP_FFMPEG || 'ffmpeg'
 // copy = pass Ring's H.264 through (light on CPU); x264 = re-encode with regular keyframes (smoother start)
 const VIDEO_MODE = process.env.STOEP_VIDEO || 'x264'
-const MAX_LIVE = Number(process.env.STOEP_MAX_LIVE || 2)
+const MAX_LIVE = Number(process.env.STOEP_MAX_LIVE || 4)
 const LIVE_IDLE_MS = 30_000
 const WIRED_SNAPSHOT_MS = 10_000
 
@@ -41,6 +41,8 @@ async function connect() {
     refreshToken: saved.refreshToken,
     controlCenterDisplayName: 'Stoep',
     avoidSnapshotBatteryDrain: true,
+    // Re-read device data every minute so a camera that is plugged in or unplugged is noticed.
+    cameraStatusPollingSeconds: 60,
     ffmpegPath: FFMPEG,
   })
   api.onRefreshTokenUpdated.subscribe(({ newRefreshToken }) => {
@@ -52,6 +54,7 @@ async function connect() {
     const cams = await api.getCameras()
     ring = { api, cameras: new Map(cams.map((c) => [String(c.id), c])) }
     log(`Signed in to Ring. ${cams.length} camera(s) found.`)
+    for (const c of cams) log(`  ${c.name}: ${powerLabel(c)}`)
   } catch (e) {
     logErr('Could not reach Ring with the saved sign-in:', e)
     logErr('If this keeps happening, run `npm run signin` again.')
@@ -115,14 +118,30 @@ function pair(body) {
 }
 
 // ---------- Cameras and snapshots ----------
+// A battery camera counts as powered when it is plugged in: Ring reports external_connection (charging)
+// or power_mode "wired" for it. Wired cameras without a battery are always powered.
+function isPowered(c) {
+  return !c.operatingOnBattery || c.isCharging
+}
+
+function powerLabel(c) {
+  if (!c.hasBattery) return 'wired'
+  return isPowered(c) ? `plugged in (battery ${c.batteryLevel}%)` : `on battery (${c.batteryLevel}%)`
+}
+
 function cameraJson(c) {
+  const powered = isPowered(c)
   return {
     id: String(c.id),
     name: c.name,
     kind: c.isDoorbot ? 'doorbell' : 'camera',
     battery: c.hasBattery,
+    batteryLevel: c.batteryLevel,
+    powered,
+    // Live video in the grid only for cameras that are not draining a battery
+    liveTile: powered && !c.isOffline,
     offline: c.isOffline,
-    refreshSeconds: c.hasBattery ? 120 : WIRED_SNAPSHOT_MS / 1000,
+    refreshSeconds: powered ? WIRED_SNAPSHOT_MS / 1000 : 120,
   }
 }
 
@@ -132,7 +151,7 @@ async function snapshot(cam) {
   const id = String(cam.id)
   const s = snaps.get(id) || {}
   snaps.set(id, s)
-  const fresh = s.buf && Date.now() - s.at < (cam.hasBattery ? 600_000 : WIRED_SNAPSHOT_MS)
+  const fresh = s.buf && Date.now() - s.at < (isPowered(cam) ? WIRED_SNAPSHOT_MS : 600_000)
   if (fresh || cam.snapshotsAreBlocked) return s.buf
   if (!s.pending) {
     s.pending = cam
@@ -165,13 +184,22 @@ async function startLive(cam) {
       ? ['-vcodec', 'copy']
       : ['-vcodec', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-pix_fmt', 'yuv420p',
          '-g', '30', '-keyint_min', '30', '-sc_threshold', '0']
+  const hls = (prefix, playlist) => ['-f', 'hls', '-hls_time', '1', '-hls_list_size', '6',
+    '-hls_flags', 'delete_segments+independent_segments+omit_endlist',
+    '-hls_segment_filename', path.join(dir, `${prefix}%05d.ts`), path.join(dir, playlist)]
   try {
     entry.session = await cam.streamVideo({
       video,
       audio: ['-acodec', 'aac', '-ac', '1', '-b:a', '64k'],
-      output: ['-f', 'hls', '-hls_time', '1', '-hls_list_size', '6',
-        '-hls_flags', 'delete_segments+independent_segments+omit_endlist',
-        '-hls_segment_filename', path.join(dir, 's%05d.ts'), path.join(dir, 'stream.m3u8')],
+      output: [
+        // full quality, for full screen
+        ...hls('s', 'stream.m3u8'),
+        // small and silent, for a live tile in the grid
+        '-vf', 'scale=640:-2', '-vcodec', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency',
+        '-pix_fmt', 'yuv420p', '-b:v', '700k', '-maxrate', '900k', '-bufsize', '900k',
+        '-g', '30', '-keyint_min', '30', '-sc_threshold', '0', '-an',
+        ...hls('t', 'tile.m3u8'),
+      ],
     })
     entry.session.onCallEnded.subscribe(() => {
       entry.ended = true
@@ -261,20 +289,20 @@ const server = http.createServer(async (req, res) => {
 
     const name = m[3]
     let entry = live.get(m[1])
-    if (name === 'stream.m3u8') {
+    if (name === 'stream.m3u8' || name === 'tile.m3u8') {
       if (entry?.ended) {
         stopLive(m[1])
         entry = null
       }
       if (!entry) entry = await startLive(cam)
       entry.lastHit = Date.now()
-      const f = path.join(entry.dir, 'stream.m3u8')
+      const f = path.join(entry.dir, name)
       if (!(await waitForFile(f, 25_000))) return send(res, 504, { error: 'The camera did not start streaming.' })
       return createReadStream(f).on('open', () => {
         res.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl', 'Cache-Control': 'no-store' })
       }).pipe(res)
     }
-    if (!entry || !/^s\d{5}\.ts$/.test(name)) return send(res, 404, { error: 'Not found' })
+    if (!entry || !/^[st]\d{5}\.ts$/.test(name)) return send(res, 404, { error: 'Not found' })
     entry.lastHit = Date.now()
     const f = path.join(entry.dir, name)
     if (!existsSync(f)) return send(res, 404, { error: 'Segment gone' })
