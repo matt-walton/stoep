@@ -2,16 +2,32 @@ plugins {
     id 'com.android.application'
 }
 
+// Release signing: the Play upload key, kept outside the repo. Without it, release builds use the debug key.
+def keystoreProps = new Properties()
+def keystoreFile = file(System.getenv('STOEP_KEYSTORE_PROPERTIES') ?: "${System.getProperty('user.home')}/.stoep/keystore.properties")
+if (keystoreFile.exists()) keystoreFile.withInputStream { keystoreProps.load(it) }
+
 android {
     namespace 'com.stoep.tv'
     compileSdk 34
 
     defaultConfig {
-        applicationId 'com.stoep.tv'
+        applicationId 'com.stoeptv.app'
         minSdk 26
         targetSdk 34
         versionCode 1
         versionName '0.1'
+    }
+
+    signingConfigs {
+        if (keystoreFile.exists()) {
+            upload {
+                storeFile file(keystoreProps['storeFile'])
+                storePassword keystoreProps['storePassword']
+                keyAlias keystoreProps['keyAlias']
+                keyPassword keystoreProps['keyPassword']
+            }
+        }
     }
 
     buildTypes {
@@ -19,8 +35,7 @@ android {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            // Personal sideload, never published: signed with the local debug key.
-            signingConfig signingConfigs.debug
+            signingConfig keystoreFile.exists() ? signingConfigs.upload : signingConfigs.debug
         }
     }
 
