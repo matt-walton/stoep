@@ -48,7 +48,7 @@ public class PairActivity extends Activity {
         help.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 24));
         col.addView(help, new LinearLayout.LayoutParams(-1, -2));
 
-        address = field("Helper address, e.g. 192.168.1.20:8787", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        address = field("Helper address, for example 192.168.1.20:8787", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         address.setText(api.lastAddress());
         address.setImeOptions(EditorInfo.IME_ACTION_NEXT);
         address.setNextFocusDownId(View.generateViewId());

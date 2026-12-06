@@ -15,5 +15,11 @@
   },
   "dependencies": {
     "ring-client-api": "14.3.0"
+  },
+  "license": "MIT",
+  "author": "Matt Walton",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/matt-walton/stoep.git"
   }
 }
