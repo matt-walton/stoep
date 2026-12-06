@@ -13,7 +13,7 @@ An Android TV and Google TV app for your own Ring cameras and doorbells. A small
 - Ring sign-in happens once, in the helper's terminal. Only Ring's refresh token is stored, on the helper
 - TV and helper are paired with a one-time code; every request needs the paired key
 - No accounts, analytics or trackers
-- TV app: Java, Media3 ExoPlayer, minSdk 26, about 0.5 MB
+- TV app: Java, Media3 ExoPlayer, minSdk 26, about 1 MB
 - Helper: Node 20+ and ffmpeg, or Docker
 
 ## Documentation
@@ -52,7 +52,7 @@ The helper and the TV talk over plain HTTP on your network. Every request needs 
 | `helper/` | Node helper: Ring sign-in, snapshots, live HLS, pairing |
 | `tv/` | Android TV app |
 | `docs/` | Website and docs, served by GitHub Pages at stoeptv.com |
-| `art/` | Logo and banner sources |
+| `art/` | Logo and banner sources; `art/play/` has the Google Play listing and graphics |
 
 ## Contributing
 
