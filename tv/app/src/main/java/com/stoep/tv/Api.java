@@ -23,7 +23,16 @@ final class Api {
     }
 
     boolean isPaired() {
-        return prefs.getString("key", null) != null && prefs.getString("base", null) != null;
+        return isDemo() || (prefs.getString("key", null) != null && prefs.getString("base", null) != null);
+    }
+
+    /** Sample cameras with bundled photos, for trying the app without a helper. */
+    boolean isDemo() {
+        return prefs.getBoolean("demo", false);
+    }
+
+    void startDemo() {
+        prefs.edit().putBoolean("demo", true).apply();
     }
 
     String base() {
@@ -66,7 +75,7 @@ final class Api {
             JSONObject res = new JSONObject(new String(read(c), StandardCharsets.UTF_8));
             if (status != 200) return res.optString("error", "The helper said no (" + status + ").");
             prefs.edit().putString("base", base).putString("key", res.getString("key"))
-                    .putString("address", address.trim()).apply();
+                    .putString("address", address.trim()).putBoolean("demo", false).apply();
             return null;
         } catch (IOException e) {
             return "Could not reach the helper at " + base + ". Is it running?";

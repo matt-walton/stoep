@@ -9,6 +9,7 @@ import android.view.Gravity;
 import android.view.SurfaceView;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -52,6 +53,16 @@ public class PlayerActivity extends Activity {
         state = Ui.text(this, "Connecting to the camera…", 16, R.color.amber);
         overlay.addView(state);
         root.addView(overlay, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+        if (Demo.index(id) >= 0) {
+            // Demo: the sample photo, full screen. There is no live video without a helper.
+            ImageView photo = new ImageView(this);
+            photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            photo.setImageResource(Demo.photo(id));
+            photo.setImportantForAccessibility(ImageView.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            root.addView(photo, 0, new FrameLayout.LayoutParams(-1, -1));
+            surface.setVisibility(android.view.View.GONE);
+            state.setText("Sample camera. Pair a Stoep helper to see your own cameras live.");
+        }
         setContentView(root);
     }
 
@@ -62,6 +73,7 @@ public class PlayerActivity extends Activity {
     }
 
     private void startPlayer() {
+        if (Demo.index(id) >= 0) return;
         Api api = new Api(this);
         DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
                 .setConnectTimeoutMs(10000)

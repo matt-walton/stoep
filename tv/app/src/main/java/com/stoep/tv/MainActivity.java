@@ -51,6 +51,7 @@ public class MainActivity extends Activity {
     private GridLayout grid;
     private LinearLayout column;
     private TextView status;
+    private Button repair;
     private boolean resumed;
 
     private static final class Tile {
@@ -117,7 +118,7 @@ public class MainActivity extends Activity {
         tp.leftMargin = Ui.dp(this, 12);
         header.addView(titles, tp);
 
-        Button repair = Ui.button(this, "Pair again");
+        repair = Ui.button(this, api.isDemo() ? "Pair a helper" : "Pair again");
         repair.setTextSize(15);
         repair.setMinWidth(0);
         repair.setMinimumWidth(0);
@@ -151,12 +152,17 @@ public class MainActivity extends Activity {
         if (req != REQ_PAIR) return;
         if (api.isPaired()) {
             main.removeCallbacksAndMessages(null);
+            repair.setText(api.isDemo() ? "Pair a helper" : "Pair again");
             loadCameras();
         }
         else finish();
     }
 
     private void loadCameras() {
+        if (api.isDemo()) {
+            build(Demo.cameras());
+            return;
+        }
         status.setText("Looking for your cameras…");
         io.execute(() -> {
             String err = null;
@@ -204,7 +210,8 @@ public class MainActivity extends Activity {
         grid.removeAllViews();
         tiles.clear();
         int n = cams.length();
-        status.setText(n == 0 ? "No cameras on this Ring account." : n + (n == 1 ? " camera" : " cameras"));
+        if (api.isDemo()) status.setText(n + " sample cameras · photos only");
+        else status.setText(n == 0 ? "No cameras on this Ring account." : n + (n == 1 ? " camera" : " cameras"));
         int cols = n <= 1 ? 1 : n <= 4 ? 2 : 3;
         grid.setColumnCount(cols);
         // Sizes: the safe area, a 48dp header, then 16:9 tiles with a 24dp gap, at most two rows on screen.
@@ -347,10 +354,15 @@ public class MainActivity extends Activity {
             Bitmap bmp = null;
             long taken = 0;
             try {
-                Api.Response r = api.get("/api/cameras/" + t.id + "/snapshot");
-                if (r.status == 200 && r.body.length > 0) {
-                    bmp = decode(r.body, targetW);
-                    taken = SystemClock.elapsedRealtime() - r.snapshotAge * 1000L;
+                if (Demo.index(t.id) >= 0) {
+                    bmp = decodeResource(Demo.photo(t.id), targetW);
+                    taken = SystemClock.elapsedRealtime() - Demo.ageSeconds(t.id) * 1000L;
+                } else {
+                    Api.Response r = api.get("/api/cameras/" + t.id + "/snapshot");
+                    if (r.status == 200 && r.body.length > 0) {
+                        bmp = decode(r.body, targetW);
+                        taken = SystemClock.elapsedRealtime() - r.snapshotAge * 1000L;
+                    }
                 }
             } catch (Exception ignored) {
             }
@@ -381,6 +393,18 @@ public class MainActivity extends Activity {
         d.inSampleSize = sample;
         d.inPreferredConfig = Bitmap.Config.RGB_565;
         return BitmapFactory.decodeByteArray(data, 0, data.length, d);
+    }
+
+    private Bitmap decodeResource(int res, int targetW) {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        BitmapFactory.decodeResource(getResources(), res, o);
+        int sample = 1;
+        while (o.outWidth / (sample * 2) >= targetW) sample *= 2;
+        BitmapFactory.Options d = new BitmapFactory.Options();
+        d.inSampleSize = sample;
+        d.inPreferredConfig = Bitmap.Config.RGB_565;
+        return BitmapFactory.decodeResource(getResources(), res, d);
     }
 
     private static String powerText(Tile t) {

@@ -68,6 +68,16 @@ public class PairActivity extends Activity {
         bp.topMargin = Ui.dp(this, 16);
         col.addView(pairButton, bp);
 
+        Button demo = Ui.button(this, "Try with sample cameras");
+        demo.setOnClickListener(v -> {
+            api.startDemo();
+            setResult(RESULT_OK);
+            finish();
+        });
+        LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(Ui.dp(this, 320), Ui.dp(this, 56));
+        dp.topMargin = Ui.dp(this, 12);
+        col.addView(demo, dp);
+
         message = Ui.text(this, "", 18, R.color.amber);
         message.setPadding(0, Ui.dp(this, 16), 0, 0);
         col.addView(message);
