@@ -33,6 +33,7 @@ npm start
 cd tv && ./gradlew assembleRelease
 adb connect <tv-ip>:5555
 adb install -r app/build/outputs/apk/release/app-release.apk
+# then turn network debugging off again on the TV
 
 # pair: prints the helper address and an 8-digit code
 cd helper && npm run pair
@@ -41,6 +42,8 @@ cd helper && npm run pair
 ## Unofficial API
 
 Ring has no public API for personal apps. Stoep uses the same reverse-engineered API as Homebridge and Home Assistant. It may be against Ring's terms of service and can break when Ring changes its servers. Live view won't work with Ring's end-to-end encryption turned on.
+
+The helper and the TV talk over plain HTTP on your network. Every request needs the paired key, but the key isn't encrypted on the way. See [Security and privacy](https://stoeptv.com/docs/#security).
 
 ## Repository
 

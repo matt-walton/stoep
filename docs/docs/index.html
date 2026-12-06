@@ -102,6 +102,7 @@ docker compose run --rm stoep node pair.js</code></pre>
         <pre><code>adb connect &lt;tv-ip&gt;:5555
 adb install -r app/build/outputs/apk/release/app-release.apk</code></pre>
         <p>Accept the debugging prompt on the TV the first time. Stoep appears in the TV's app list.</p>
+        <p><strong>Then turn network debugging off again</strong> in Developer options. While it's on, any device on your network can ask to connect to the TV's debug interface, guarded only by the prompt on screen.</p>
       </section>
 
       <section id="pair">
@@ -120,6 +121,7 @@ Helper address for the TV: 192.168.1.20:8787</code></pre>
           <table>
             <thead><tr><th scope="col">Variable</th><th scope="col">Default</th><th scope="col">Effect</th></tr></thead>
             <tbody>
+              <tr><td><code>STOEP_HOST</code></td><td>all interfaces</td><td>Address the helper listens on. Set it to the computer's home-network address, for example <code>192.168.1.20</code>, so it isn't reachable on other networks such as public Wi-Fi</td></tr>
               <tr><td><code>STOEP_PORT</code></td><td><code>8787</code></td><td>Port the helper listens on</td></tr>
               <tr><td><code>STOEP_DATA_DIR</code></td><td><code>helper/data</code></td><td>Where the token and paired TVs are kept</td></tr>
               <tr><td><code>STOEP_FFMPEG</code></td><td><code>ffmpeg</code></td><td>Path to ffmpeg</td></tr>
@@ -129,7 +131,7 @@ Helper address for the TV: 192.168.1.20:8787</code></pre>
             </tbody>
           </table>
         </div>
-        <p>Example: <code>STOEP_PORT=9000 STOEP_MAX_LIVE=2 npm start</code>. With Docker, set them under <code>environment:</code> in <code>docker-compose.yml</code>.</p>
+        <p>Example: <code>STOEP_PORT=9000 STOEP_MAX_LIVE=2 npm start</code>. With Docker, set them under <code>environment:</code> in <code>docker-compose.yml</code>, except <code>STOEP_HOST</code>: bind the published port instead, for example <code>ports: ["192.168.1.20:8787:8787"]</code>.</p>
       </section>
 
       <section id="cameras">
@@ -150,6 +152,7 @@ git pull
 cd helper &amp;&amp; npm install --ignore-scripts   # then restart the helper
 cd ../tv &amp;&amp; ./gradlew assembleRelease
 adb install -r app/build/outputs/apk/release/app-release.apk</code></pre>
+        <p>Turn network debugging on for the install, and off again afterwards.</p>
         <p>If Ring changes something and the helper stops working, a newer <code>ring-client-api</code> usually fixes it: raise its version in <code>helper/package.json</code>, run <code>npm install --ignore-scripts</code> and restart.</p>
       </section>
 
@@ -175,7 +178,10 @@ adb install -r app/build/outputs/apk/release/app-release.apk</code></pre>
         <h2>Security and privacy</h2>
         <ul>
           <li>Traffic goes only between the TV, the helper and Ring. There are no accounts, analytics or trackers, and this website loads no third-party scripts or fonts.</li>
-          <li>The helper speaks plain HTTP on your network, and every request needs a paired key. Don't forward its port to the internet.</li>
+          <li>The helper speaks plain HTTP on your network, and every request needs a paired key. The key is not encrypted on the way, so a device that can watch your network traffic could copy it. Keep the helper on a network you trust, and don't forward its port to the internet. Encrypting this traffic is planned.</li>
+          <li>On a laptop, set <code>STOEP_HOST</code> to its home-network address so the helper doesn't listen on other networks.</li>
+          <li>If a TV's key may have been copied, unpair every TV (below) and pair again.</li>
+          <li>Leave network debugging off on the TV except while installing.</li>
           <li>The helper's logs mask email addresses and anything that looks like a token.</li>
           <li><code>helper/data</code> holds the Ring token and the hashes of paired keys. Keep it private and out of backups you share.</li>
         </ul>
