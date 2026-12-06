@@ -1,0 +1,8 @@
+<resources>
+    <!-- Android TV safe area: about 5% of the screen on each side (overscan) -->
+    <dimen name="safe_h">48dp</dimen>
+    <dimen name="safe_v">27dp</dimen>
+    <dimen name="tile_radius">12dp</dimen>
+    <dimen name="tile_gap">24dp</dimen>
+    <dimen name="header_h">48dp</dimen>
+</resources>

@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="32dp" android:height="32dp" android:viewportWidth="66" android:viewportHeight="66">
+    <!-- The halo cropped to its own edges, for use next to text (ic_mark keeps the launcher's safe zone). -->
+    <group android:translateX="-21" android:translateY="-21">
+        <path android:pathData="M43.2,79.4 A27,27 0 1,1 64.8,79.4"
+            android:strokeColor="#F5A623" android:strokeWidth="11" android:strokeLineCap="round" />
+        <path android:fillColor="#FFE2A8"
+            android:pathData="M54,46.5 a7.5,7.5 0 1,0 0.001,0 z" />
+    </group>
+</vector>

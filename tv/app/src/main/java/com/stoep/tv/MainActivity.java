@@ -11,6 +11,8 @@ import android.os.SystemClock;
 import android.net.Uri;
 import android.view.Gravity;
 import android.view.TextureView;
+import android.view.ViewOutlineProvider;
+import android.graphics.Outline;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
@@ -47,6 +49,7 @@ public class MainActivity extends Activity {
     private final List<Tile> tiles = new ArrayList<>();
     private Api api;
     private GridLayout grid;
+    private LinearLayout column;
     private TextView status;
     private boolean resumed;
 
@@ -67,6 +70,7 @@ public class MainActivity extends Activity {
         int failures;
         TextureView video;
         ExoPlayer player;
+        TextView badge;
     }
 
     private static final int MAX_TILE_FAILURES = 3;
@@ -75,36 +79,67 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         api = new Api(this);
-        int pad = Ui.dp(this, 40);
+        int safeH = getResources().getDimensionPixelSize(R.dimen.safe_h);
+        int safeV = getResources().getDimensionPixelSize(R.dimen.safe_v);
+        int halfGap = getResources().getDimensionPixelSize(R.dimen.tile_gap) / 2;
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(pad, Ui.dp(this, 28), pad, Ui.dp(this, 20));
+        FrameLayout root = new FrameLayout(this);
+        root.setPadding(safeH, safeV, safeH, safeV);
+        root.setClipChildren(false);
+        root.setClipToPadding(false);
+
+        // One centred column: the header lines up with the grid's outer tile edges.
+        column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.setClipChildren(false);
+        column.setClipToPadding(false);
+        root.addView(column, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER_HORIZONTAL));
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(halfGap, 0, halfGap, 0);
         ImageView mark = new ImageView(this);
-        mark.setImageResource(R.drawable.ic_mark);
-        header.addView(mark, new LinearLayout.LayoutParams(Ui.dp(this, 52), Ui.dp(this, 52)));
-        TextView title = Ui.text(this, "Stoep", 30, R.color.chalk);
-        title.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 24), 0);
-        header.addView(title);
-        status = Ui.text(this, "", 16, R.color.muted);
-        header.addView(status, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        mark.setImageResource(R.drawable.ic_mark_inline);
+        mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        header.addView(mark, new LinearLayout.LayoutParams(Ui.dp(this, 30), Ui.dp(this, 30)));
+
+        // Title and camera count share a baseline.
+        LinearLayout titles = new LinearLayout(this);
+        titles.setBaselineAligned(true);
+        TextView title = Ui.text(this, "Stoep", 26, R.color.chalk);
+        title.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        titles.addView(title);
+        status = Ui.text(this, "", 15, R.color.muted);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-2, -2);
+        sp.leftMargin = Ui.dp(this, 12);
+        titles.addView(status, sp);
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, -2, 1);
+        tp.leftMargin = Ui.dp(this, 12);
+        header.addView(titles, tp);
+
         Button repair = Ui.button(this, "Pair again");
+        repair.setTextSize(15);
+        repair.setMinWidth(0);
+        repair.setMinimumWidth(0);
+        repair.setMinHeight(0);
+        repair.setMinimumHeight(0);
+        repair.setPadding(Ui.dp(this, 18), 0, Ui.dp(this, 18), 0);
         // The old key stays until a new pairing succeeds, so a stray OK press does not unpair the TV.
         repair.setOnClickListener(v -> startActivityForResult(new Intent(this, PairActivity.class), REQ_PAIR));
-        header.addView(repair, new LinearLayout.LayoutParams(Ui.dp(this, 160), Ui.dp(this, 48)));
-        root.addView(header);
+        header.addView(repair, new LinearLayout.LayoutParams(-2, Ui.dp(this, 40)));
+        column.addView(header, new LinearLayout.LayoutParams(-1, getResources().getDimensionPixelSize(R.dimen.header_h)));
 
         ScrollView scroll = new ScrollView(this);
+        scroll.setClipChildren(false);
         scroll.setClipToPadding(false);
-        scroll.setPadding(0, Ui.dp(this, 16), 0, Ui.dp(this, 16));
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setPadding(0, Ui.dp(this, 12), 0, 0);
         grid = new GridLayout(this);
         grid.setUseDefaultMargins(false);
         grid.setClipChildren(false);
-        scroll.addView(grid, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL));
-        root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        grid.setClipToPadding(false);
+        scroll.addView(grid, new FrameLayout.LayoutParams(-1, -2));
+        column.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(root);
 
         if (!api.isPaired()) startActivityForResult(new Intent(this, PairActivity.class), REQ_PAIR);
@@ -172,18 +207,26 @@ public class MainActivity extends Activity {
         status.setText(n == 0 ? "No cameras on this Ring account." : n + (n == 1 ? " camera" : " cameras"));
         int cols = n <= 1 ? 1 : n <= 4 ? 2 : 3;
         grid.setColumnCount(cols);
-        int screenW = getResources().getDisplayMetrics().widthPixels - Ui.dp(this, 80);
-        int gap = Ui.dp(this, 16);
+        // Sizes: the safe area, a 48dp header, then 16:9 tiles with a 24dp gap, at most two rows on screen.
+        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        int safeH = getResources().getDimensionPixelSize(R.dimen.safe_h);
+        int safeV = getResources().getDimensionPixelSize(R.dimen.safe_v);
+        int gap = getResources().getDimensionPixelSize(R.dimen.tile_gap);
+        int availW = dm.widthPixels - 2 * safeH;
+        int availH = dm.heightPixels - 2 * safeV - getResources().getDimensionPixelSize(R.dimen.header_h) - Ui.dp(this, 12);
         int rows = Math.max(1, (n + cols - 1) / cols);
-        int availH = getResources().getDisplayMetrics().heightPixels - Ui.dp(this, 150);
-        int w = n <= 1 ? Ui.dp(this, 720) : (screenW - gap * (cols - 1)) / cols - gap;
+        int visibleRows = Math.min(rows, 2);
+        int w = availW / cols - gap;
         int h = w * 9 / 16;
-        // Keep up to two rows on screen at once; more rows scroll.
-        int maxH = availH / Math.min(rows, 2) - gap;
+        int maxH = availH / visibleRows - gap;
         if (h > maxH) {
             h = maxH;
             w = h * 16 / 9;
         }
+        // The column (header + grid) is exactly as wide as the tiles, centred.
+        ViewGroup.LayoutParams clp = column.getLayoutParams();
+        clp.width = cols * (w + gap);
+        column.setLayoutParams(clp);
         for (int i = 0; i < n; i++) {
             JSONObject c = cams.optJSONObject(i);
             Tile t = new Tile();
@@ -204,18 +247,27 @@ public class MainActivity extends Activity {
     }
 
     private View tileView(Tile t, boolean offline) {
+        final int radius = getResources().getDimensionPixelSize(R.dimen.tile_radius);
         FrameLayout f = new FrameLayout(this);
-        f.setBackgroundResource(R.drawable.tile_bg);
-        int p = Ui.dp(this, 4);
-        f.setPadding(p, p, p, p);
+        f.setBackgroundColor(getColor(R.color.navy_light));
+        f.setForeground(getDrawable(R.drawable.tile_ring));
         f.setFocusable(true);
+        // Clip the picture, video and label to the rounded card (and give it a shadow outline).
+        f.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View v, Outline o) {
+                o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), radius);
+            }
+        });
         f.setClipToOutline(true);
+
         t.image = new ImageView(this);
         // Until the first snapshot arrives: the halo, small and centred.
         t.image.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        int ip = Ui.dp(this, 48);
-        t.image.setPadding(ip, ip / 2, ip, ip);
-        t.image.setImageResource(R.drawable.ic_mark);
+        // Above the label area: the halo at about 56dp.
+        t.image.setPadding(0, Ui.dp(this, 36), 0, Ui.dp(this, 88));
+        t.image.setImageResource(R.drawable.ic_mark_inline);
+        t.image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         f.addView(t.image, new FrameLayout.LayoutParams(-1, -1));
         if (t.liveTile) {
             // Live video sits over the snapshot and only shows once its first frame is drawn.
@@ -228,14 +280,31 @@ public class MainActivity extends Activity {
         bar.setOrientation(LinearLayout.VERTICAL);
         bar.setBackgroundResource(R.drawable.label_scrim);
         int bp = Ui.dp(this, 14);
-        bar.setPadding(bp, Ui.dp(this, 28), bp, Ui.dp(this, 10));
-        t.label = Ui.text(this, t.name, 20, R.color.chalk);
-        t.age = Ui.text(this, offline ? "Offline" : powerText(t) + " · " + (t.liveTile ? "starting live view" : "waiting for a snapshot"), 14, R.color.muted);
+        bar.setPadding(bp, Ui.dp(this, 24), bp, Ui.dp(this, 12));
+        t.label = Ui.text(this, t.name, 18, R.color.chalk);
+        t.label.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        t.label.setSingleLine(true);
+        t.label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        t.age = Ui.text(this, offline ? "Offline" : powerText(t) + (t.liveTile ? "" : " · waiting for a snapshot"), 13, R.color.muted);
+        t.age.setSingleLine(true);
+        t.age.setEllipsize(android.text.TextUtils.TruncateAt.END);
         bar.addView(t.label);
         bar.addView(t.age);
         f.addView(bar, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
 
-        f.setOnFocusChangeListener((v, has) -> v.animate().scaleX(has ? 1.04f : 1f).scaleY(has ? 1.04f : 1f)
+        t.badge = Ui.text(this, "LIVE", 11, R.color.navy);
+        t.badge.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        t.badge.setLetterSpacing(0.08f);
+        t.badge.setBackgroundResource(R.drawable.badge_bg);
+        t.badge.setPadding(Ui.dp(this, 8), Ui.dp(this, 2), Ui.dp(this, 8), Ui.dp(this, 2));
+        t.badge.setVisibility(View.GONE);
+        FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
+        blp.setMargins(Ui.dp(this, 12), Ui.dp(this, 12), 0, 0);
+        f.addView(t.badge, blp);
+
+        f.setOnFocusChangeListener((v, has) -> v.animate()
+                .scaleX(has ? 1.05f : 1f).scaleY(has ? 1.05f : 1f)
+                .translationZ(has ? Ui.dp(this, 8) : 0)
                 .setDuration(150).start());
         f.setOnClickListener(v -> startActivity(new Intent(this, PlayerActivity.class)
                 .putExtra("id", t.id).putExtra("name", t.name)));
@@ -347,8 +416,8 @@ public class MainActivity extends Activity {
                 t.failures = 0;
                 t.liveShowing = true;
                 t.video.animate().alpha(1f).setDuration(400).start();
-                t.age.setText(powerText(t) + " · Live");
-                t.age.setTextColor(getColor(R.color.amber));
+                t.age.setText(powerText(t));
+                t.badge.setVisibility(View.VISIBLE);
             }
 
             @Override
@@ -373,7 +442,7 @@ public class MainActivity extends Activity {
         if (t.liveShowing) {
             t.liveShowing = false;
             t.video.setAlpha(0f);
-            t.age.setTextColor(getColor(R.color.muted));
+            t.badge.setVisibility(View.GONE);
             t.lastShot = 0; // fetch a fresh snapshot now
         }
     }
