@@ -1,0 +1,120 @@
+package com.stoep.tv;
+
+import android.app.Activity;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Gravity;
+import android.view.SurfaceView;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.Player;
+import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.exoplayer.DefaultLoadControl;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.hls.HlsMediaSource;
+
+import java.util.Collections;
+
+/** Full-screen live view of one camera. Back returns to the wall. */
+public class PlayerActivity extends Activity {
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private ExoPlayer player;
+    private SurfaceView surface;
+    private TextView state;
+    private String id;
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        id = getIntent().getStringExtra("id");
+        String name = getIntent().getStringExtra("name");
+
+        FrameLayout root = new FrameLayout(this);
+        surface = new SurfaceView(this);
+        root.addView(surface, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+
+        LinearLayout overlay = new LinearLayout(this);
+        overlay.setOrientation(LinearLayout.VERTICAL);
+        overlay.setBackgroundResource(R.drawable.label_scrim);
+        overlay.setRotation(180); // scrim darkest at the top
+        int p = Ui.dp(this, 32);
+        LinearLayout inner = new LinearLayout(this);
+        inner.setOrientation(LinearLayout.VERTICAL);
+        inner.setRotation(180);
+        inner.setPadding(p, Ui.dp(this, 24), p, Ui.dp(this, 40));
+        inner.addView(Ui.text(this, name, 26, R.color.chalk));
+        state = Ui.text(this, "Connecting to the camera…", 16, R.color.amber);
+        inner.addView(state);
+        overlay.addView(inner);
+        root.addView(overlay, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+        setContentView(root);
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        startPlayer();
+    }
+
+    private void startPlayer() {
+        Api api = new Api(this);
+        DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
+                .setConnectTimeoutMs(10000)
+                .setReadTimeoutMs(30000)
+                .setDefaultRequestProperties(Collections.singletonMap("Authorization", "Bearer " + api.key()));
+        // Small buffers: live view wants low delay, and the TV has little memory to spare.
+        DefaultLoadControl load = new DefaultLoadControl.Builder()
+                .setBufferDurationsMs(2000, 8000, 1000, 1000)
+                .build();
+        player = new ExoPlayer.Builder(this).setLoadControl(load).build();
+        player.setVideoSurfaceView(surface);
+        MediaItem item = new MediaItem.Builder()
+                .setUri(Uri.parse(api.base() + "/api/cameras/" + Uri.encode(id) + "/live/stream.m3u8"))
+                .setLiveConfiguration(new MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(3000).build())
+                .build();
+        player.setMediaSource(new HlsMediaSource.Factory(http).createMediaSource(item));
+        player.addListener(new Player.Listener() {
+            @Override
+            public void onPlaybackStateChanged(int s) {
+                if (s == Player.STATE_READY) state.setText("Live");
+                else if (s == Player.STATE_BUFFERING) state.setText("Connecting to the camera…");
+            }
+
+            @Override
+            public void onPlayerError(PlaybackException e) {
+                state.setText("Lost the stream. Reconnecting…");
+                main.postDelayed(PlayerActivity.this::restart, 3000);
+            }
+        });
+        player.setPlayWhenReady(true);
+        player.prepare();
+    }
+
+    private void restart() {
+        if (player == null) return;
+        releasePlayer();
+        startPlayer();
+    }
+
+    private void releasePlayer() {
+        main.removeCallbacksAndMessages(null);
+        if (player != null) {
+            player.release();
+            player = null;
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        releasePlayer();
+        super.onStop();
+    }
+}

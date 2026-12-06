@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="432" height="432">
+  <rect width="108" height="108" rx="24" fill="#0F1B2D"/>
+  <!-- halo: a thick ring open at the bottom like a doorway -->
+  <path d="M43.2 79.4 A27 27 0 1 1 64.8 79.4" fill="none" stroke="#F5A623" stroke-width="11" stroke-linecap="round"/>
+  <!-- lens -->
+  <circle cx="54" cy="54" r="7.5" fill="#FFE2A8"/>
+</svg>

@@ -1,0 +1,19 @@
+{
+  "name": "stoep-helper",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Home helper for the Stoep TV app: shows your own Ring cameras (unofficial API)",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "signin": "node signin.js",
+    "pair": "node pair.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "ring-client-api": "14.3.0"
+  }
+}

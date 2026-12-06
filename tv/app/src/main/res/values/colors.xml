@@ -1,0 +1,8 @@
+<resources>
+    <color name="navy">#0F1B2D</color>
+    <color name="navy_light">#1A2A42</color>
+    <color name="amber">#F5A623</color>
+    <color name="lens">#FFE2A8</color>
+    <color name="chalk">#F7F3EA</color>
+    <color name="muted">#A9B4C4</color>
+</resources>
