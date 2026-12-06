@@ -42,7 +42,7 @@ Text and answers for the Play Console. Graphics are in this folder.
 | App icon, 512 × 512 | `icon-512.png` |
 | Feature graphic, 1024 × 500 | `feature-1024x500.png` |
 | Android TV banner, 1280 × 720 | `tv-banner-1280x720.png` |
-| Android TV screenshots, 1920 × 1080, unaltered | taken from the app on a TV, in sample-camera mode |
+| Android TV screenshots, 1920 × 1080, unaltered | `tv-screenshot-1-grid.png`, `tv-screenshot-2-grid.png`, `tv-screenshot-3-full-screen.png` (taken on a TV in sample-camera mode) |
 
 **Category:** House & Home. **Tags:** pick the closest to "smart home" and "security cameras".
 
