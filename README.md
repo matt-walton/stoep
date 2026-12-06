@@ -11,7 +11,7 @@
 - Light: a 0.5 MB app that uses about 35 MB of memory on the TV.
 - No accounts, analytics or trackers. Your Ring sign-in stays on a machine in your own home.
 
-Website: **https://matt-walton.github.io/stoep/**
+Website: **https://stoeptv.com**
 
 > **Not affiliated with Ring or Amazon.** Stoep is an independent, unofficial project. Ring is a trademark of Amazon.com, Inc. or its affiliates.
 
