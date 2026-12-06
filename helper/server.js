@@ -17,6 +17,8 @@ installRingLogger()
 ensureDataDir()
 
 const PORT = Number(process.env.STOEP_PORT || 8787)
+// Unset = every interface. Set it to the home-network address so the helper isn't reachable on other networks.
+const HOST = process.env.STOEP_HOST || undefined
 const FFMPEG = process.env.STOEP_FFMPEG || 'ffmpeg'
 // copy = pass Ring's H.264 through (light on CPU); x264 = re-encode with regular keyframes (smoother start)
 const VIDEO_MODE = process.env.STOEP_VIDEO || 'x264'
@@ -317,7 +319,7 @@ const server = http.createServer(async (req, res) => {
 // Remove stale stream folders from an earlier run
 for (const d of readdirSync(tmpdir())) if (d.startsWith('stoep-')) rmSync(path.join(tmpdir(), d), { recursive: true, force: true })
 
-server.listen(PORT, () => log(`Stoep helper listening on port ${PORT}.`))
+server.listen(PORT, HOST, () => log(`Stoep helper listening on ${HOST ? `${HOST}:${PORT}` : `port ${PORT}`}.`))
 connect()
 
 for (const sig of ['SIGINT', 'SIGTERM'])

@@ -7,7 +7,8 @@ const code = randomCode()
 writeJson('pairing.json', { codeHash: sha256(code), expires: Date.now() + 10 * 60 * 1000 })
 
 const port = Number(process.env.STOEP_PORT || 8787)
-const addrs = Object.values(os.networkInterfaces())
+const host = process.env.STOEP_HOST
+const addrs = host ? [`${host}:${port}`] : Object.values(os.networkInterfaces())
   .flat()
   .filter((a) => a && a.family === 'IPv4' && !a.internal)
   .map((a) => `${a.address}:${port}`)
